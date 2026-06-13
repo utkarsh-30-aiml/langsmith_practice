@@ -1,52 +1,66 @@
-from langchain_openai import ChatOpenAI
-from langchain_core.tools import tool
+import os
 import requests
-from langchain_community.tools import DuckDuckGoSearchRun
-from langchain.agents import create_react_agent, AgentExecutor
-from langchain import hub
 from dotenv import load_dotenv
 
+from langchain_core.tools import tool
+from langchain_community.tools import DuckDuckGoSearchRun
+from langchain_ollama import ChatOllama
+from langgraph.prebuilt import create_react_agent
+
+# Load environment variables
 load_dotenv()
 
+# LangSmith Project
+os.environ["LANGSMITH_PROJECT"] = "react-agent-demo"
+
+# Search Tool
 search_tool = DuckDuckGoSearchRun()
+
 
 @tool
 def get_weather_data(city: str) -> str:
-  """
-  This function fetches the current weather data for a given city
-  """
-  url = f'https://api.weatherstack.com/current?access_key=f07d9636974c4120025fadf60678771b&query={city}'
+    """
+    Get current weather data for a city.
+    """
 
-  response = requests.get(url)
+    url = (
+        f"https://api.weatherstack.com/current"
+        f"?access_key=YOUR_WEATHERSTACK_API_KEY"
+        f"&query={city}"
+    )
 
-  return response.json()
+    response = requests.get(url)
 
-llm = ChatOpenAI()
+    return str(response.json())
 
-# Step 2: Pull the ReAct prompt from LangChain Hub
-prompt = hub.pull("hwchase17/react")  # pulls the standard ReAct agent prompt
 
-# Step 3: Create the ReAct agent manually with the pulled prompt
+# Local Ollama Model
+llm = ChatOllama(
+    model="llama3.2:3b",
+    temperature=0
+)
+
+# Create ReAct Agent
 agent = create_react_agent(
-    llm=llm,
-    tools=[search_tool, get_weather_data],
-    prompt=prompt
+    model=llm,
+    tools=[search_tool, get_weather_data]
 )
 
-# Step 4: Wrap it with AgentExecutor
-agent_executor = AgentExecutor(
-    agent=agent,
-    tools=[search_tool, get_weather_data],
-    verbose=True,
-    max_iterations=5
+# Run Agent
+response = agent.invoke(
+    {
+        "messages": [
+            (
+                "human",
+                "What is birth place of Kalpana Chawla and its current temperature?"
+            )
+        ]
+    }
 )
 
-# What is the release date of Dhadak 2?
-# What is the current temp of gurgaon
-# Identify the birthplace city of Kalpana Chawla (search) and give its current temperature.
-
-# Step 5: Invoke
-response = agent_executor.invoke({"input": "What is the current temp of gurgaon"})
+# Print full response
 print(response)
 
-print(response['output'])
+# Print final AI message only
+print("\nFinal Answer:")
+print(response["messages"][-1].content)
